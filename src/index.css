@@ -1,0 +1,78 @@
+/* ==========================================================================
+   SAHAYAK — Base Reset & Modern Civic Portal Typography (src/index.css)
+   Aligned with Warm Saffron (#FF9933 / #FDF2E3), Crisp White (#FFFFFF),
+   and Civic Green (#157347 / #E8F6EE) theme variables in App.css
+   ========================================================================== */
+
+:root {
+  --civic-bg: #f7f8f7;
+  --civic-surface: #ffffff;
+  --civic-text: #1e293b;
+  --saffron-main: #ff9933;
+  --green-civic: #157347;
+  --green-civic-hover: #115c39;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  accent-color: var(--green-civic);
+}
+
+body {
+  font-family: "Inter", "Noto Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  background-color: var(--civic-bg);
+  color: var(--civic-text);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: var(--green-civic);
+  color: #ffffff;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--green-civic);
+  outline-offset: 2px;
+}
+
+/* Clean Light Civic Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--green-civic);
+}
