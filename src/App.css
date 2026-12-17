@@ -1,7 +1,7 @@
 /* ==========================================================================
    SAHAYAK — Executive National Civic Portal Stylesheet (src/App.css)
    Flagship GOV.IN / NIC Institutional Design System
-   Warm Saffron (#FF9933) · Pure White (#FFFFFF) · Civic Green (#157347) · Chakra Slate (#0F172A)
+   Warm Saffron (#FF9933) · Pure White (#FFFFFF) · Civic Green (#146C43) · Chakra Slate (#0F172A)
    ========================================================================== */
 
 :root {
@@ -29,6 +29,12 @@
   --chakra-blue: #1e3a8a;
   --crimson-sos: #b91c1c;
   --crimson-sos-hover: #991b1b;
+
+  /* Motion & Elevation */
+  --ease-civic: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 16px rgba(15, 23, 42, 0.09);
 }
 
 * {
@@ -43,6 +49,90 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* ==========================================================================
+   Universal Tactile Button & Control Feedback
+   ========================================================================== */
+
+button,
+.sos-button,
+.submit-sos,
+.nav-item,
+.close-btn,
+.gov-helpline-chip {
+  transition:
+    transform 0.14s var(--ease-civic),
+    box-shadow 0.16s var(--ease-civic),
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    filter 0.15s ease;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled):hover,
+.sos-button:not(:disabled):hover,
+.submit-sos:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+}
+
+button:not(:disabled):active,
+.sos-button:not(:disabled):active,
+.submit-sos:not(:disabled):active,
+.nav-item:active,
+.close-btn:active,
+.gov-helpline-chip:active {
+  transform: translateY(1px) scale(0.975);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+  filter: brightness(0.96);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(20, 108, 67, 0.28);
+  border-color: var(--green-civic);
+}
+
+button:disabled,
+.sos-button:disabled,
+.submit-sos:disabled {
+  opacity: 0.55;
+  cursor: not-allowed !important;
+  transform: none !important;
+  box-shadow: none !important;
+  filter: grayscale(0.15);
+}
+
+/* Optional Selected / Toggled Utility Classes */
+.btn-selected-green {
+  border: 2px solid var(--green-civic) !important;
+  background: var(--green-tint) !important;
+  color: var(--green-civic-dark) !important;
+  box-shadow: inset 0 0 0 1px rgba(20, 108, 67, 0.15);
+}
+
+.btn-selected-danger {
+  border: 2px solid var(--crimson-sos) !important;
+  background: #fef2f2 !important;
+  color: var(--crimson-sos-hover) !important;
+  box-shadow: inset 0 0 0 1px rgba(185, 28, 28, 0.15);
+}
+
+/* Optional Inline Spinner for Submitting Buttons */
+.btn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: civicSpin 0.7s linear infinite;
 }
 
 .app {
@@ -108,7 +198,6 @@ body {
   font-size: 11px;
   text-decoration: none;
   letter-spacing: 0.02em;
-  transition: all 0.15s ease;
 }
 
 .gov-helpline-chip:hover {
@@ -152,7 +241,7 @@ body {
   display: grid;
   place-items: center;
   border: 1px solid #cbd5e1;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--shadow-xs);
 }
 
 .logo h2 {
@@ -196,13 +285,14 @@ body {
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
 }
 
 .nav-item:hover {
   background: var(--civic-surface-alt);
   border-color: var(--civic-border-subtle);
   color: var(--civic-text);
+  transform: translateX(2px);
+  box-shadow: none;
 }
 
 .nav-item.active {
@@ -211,6 +301,7 @@ body {
   border-color: #b7dfc9;
   border-left: 3.5px solid var(--green-civic);
   font-weight: 700;
+  box-shadow: 0 1px 3px rgba(20, 108, 67, 0.08);
 }
 
 .sidebar-bottom {
@@ -319,7 +410,8 @@ body {
   height: 7px;
   border-radius: 50%;
   background: var(--green-civic);
-  box-shadow: 0 0 0 3px rgba(20, 108, 67, 0.16);
+  box-shadow: 0 0 0 0 rgba(20, 108, 67, 0.55);
+  animation: pulseLiveDot 1.9s infinite;
 }
 
 .menu-button {
@@ -390,7 +482,7 @@ body {
   align-items: center;
   justify-content: space-between;
   min-height: 215px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  box-shadow: var(--shadow-xs);
 }
 
 .tag {
@@ -406,7 +498,7 @@ body {
   border: 1px solid #b7dfc9;
   padding: 4px 11px;
   border-radius: 4px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  box-shadow: var(--shadow-xs);
 }
 
 .welcome-banner h1 {
@@ -434,6 +526,7 @@ body {
 .sos-button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 9px;
   background: var(--crimson-sos);
   color: #ffffff;
@@ -446,15 +539,11 @@ body {
   letter-spacing: 0.02em;
   cursor: pointer;
   box-shadow: 0 2px 5px rgba(185, 28, 28, 0.22);
-  transition: background-color 0.15s ease, transform 0.1s ease;
 }
 
-.sos-button:hover {
+.sos-button:not(:disabled):hover {
   background: var(--crimson-sos-hover);
-}
-
-.sos-button:active {
-  transform: translateY(1px);
+  box-shadow: 0 6px 14px rgba(185, 28, 28, 0.28);
 }
 
 /* ==========================================================================
@@ -483,13 +572,14 @@ body {
   border: 1px solid var(--civic-border);
   border-radius: 8px;
   padding: 20px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.16s var(--ease-civic), border-color 0.15s ease, box-shadow 0.16s ease;
 }
 
 .stat-card:hover {
+  transform: translateY(-2px);
   border-color: #94a3b8;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--shadow-md);
 }
 
 .stats-grid .stat-card:nth-child(1) {
@@ -572,7 +662,7 @@ body {
   padding: 22px 24px;
   display: flex;
   gap: 16px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--shadow-xs);
 }
 
 .content-card {
@@ -620,6 +710,12 @@ body {
   border-left: 4px solid #d97706;
   border-radius: 6px;
   margin-top: 12px;
+  transition: box-shadow 0.15s ease, transform 0.15s var(--ease-civic);
+}
+
+.alert-box:hover,
+.shelter-card:hover {
+  box-shadow: var(--shadow-sm);
 }
 
 .alert-box span {
@@ -666,7 +762,13 @@ body {
   margin-top: 12px;
   border-radius: 6px;
   line-height: 1.6;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  box-shadow: var(--shadow-xs);
+  transition: border-color 0.15s ease, box-shadow 0.16s var(--ease-civic);
+}
+
+.request-card:hover {
+  border-color: #b7c4cc;
+  box-shadow: var(--shadow-sm);
 }
 
 .request-card h3 {
@@ -689,14 +791,15 @@ body {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.6);
-  backdrop-filter: blur(2px);
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(3px);
   display: flex;
   justify-content: center;
   align-items: center;
   padding: 20px;
   z-index: 100;
   overflow-y: auto;
+  animation: civicFadeIn 0.18s ease-out;
 }
 
 .sos-form {
@@ -708,7 +811,8 @@ body {
   padding: 24px 28px;
   max-height: 90vh;
   overflow-y: auto;
-  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.24);
+  animation: civicSlideUp 0.22s var(--ease-civic);
 }
 
 .form-header {
@@ -746,6 +850,7 @@ body {
 
 .close-btn:hover {
   background: #e2e8f0;
+  box-shadow: none;
 }
 
 .sos-form label {
@@ -767,13 +872,20 @@ body {
   color: var(--civic-text);
   outline: none;
   background: #ffffff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sos-form input:hover,
+.sos-form select:hover,
+.sos-form textarea:hover {
+  border-color: #94a3b8;
 }
 
 .sos-form input:focus,
 .sos-form select:focus,
 .sos-form textarea:focus {
   border-color: var(--green-civic);
-  box-shadow: 0 0 0 3px rgba(20, 108, 67, 0.14);
+  box-shadow: 0 0 0 3px rgba(20, 108, 67, 0.15);
 }
 
 .sos-form textarea {
@@ -796,11 +908,12 @@ body {
   justify-content: center;
   gap: 9px;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  box-shadow: 0 2px 5px rgba(185, 28, 28, 0.22);
 }
 
-.submit-sos:hover {
+.submit-sos:not(:disabled):hover {
   background: var(--crimson-sos-hover);
+  box-shadow: 0 6px 14px rgba(185, 28, 28, 0.28);
 }
 
 /* ==========================================================================
@@ -833,7 +946,49 @@ body {
 }
 
 /* ==========================================================================
-   9. Mobile & Tablet Responsiveness
+   9. Keyframe Animations
+   ========================================================================== */
+
+@keyframes civicFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes civicSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pulseLiveDot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(20, 108, 67, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(20, 108, 67, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(20, 108, 67, 0);
+  }
+}
+
+@keyframes civicSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ==========================================================================
+   10. Mobile & Tablet Responsiveness
    ========================================================================== */
 
 @media (max-width: 900px) {
@@ -849,7 +1004,7 @@ body {
 @media (max-width: 650px) {
   .sidebar {
     transform: translateX(-100%);
-    transition: transform 0.25s ease;
+    transition: transform 0.25s var(--ease-civic);
   }
 
   .sidebar.show {

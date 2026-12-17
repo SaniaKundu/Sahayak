@@ -4,6 +4,14 @@ import { getPriorityStyle } from "../utils/priorityStyle";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
+function getAuthHeaders() {
+  const token = localStorage.getItem("sahayak_token");
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 // Extract GPS coordinates from string like "(GPS: 22.5665, 88.4732)"
 function extractCoords(locationStr = "") {
   const match = locationStr.match(/GPS:\s*([-\d.]+)\s*,\s*([-\d.]+)/i);
@@ -23,6 +31,78 @@ function getDistanceKm(lat1, lon1, lat2, lon2) {
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// Demo Hospital Directory for Coordinator Ambulance Dispatch
+const DEMO_HOSPITALS = [
+  {
+    name: "RG Kar Demo Trauma Center",
+    area: "Belgachia, Cossipore, North Kolkata",
+    lat: 22.6046,
+    lng: 88.3782,
+    phone: "033-0000-1001",
+  },
+  {
+    name: "Salt Lake Emergency Hospital (Demo)",
+    area: "Salt Lake, Sector V, Bidhannagar",
+    lat: 22.5804,
+    lng: 88.4178,
+    phone: "033-0000-1002",
+  },
+  {
+    name: "Newtown City Care Hospital (Demo)",
+    area: "Newtown, Rajarhat, Action Area",
+    lat: 22.5958,
+    lng: 88.4796,
+    phone: "033-0000-1003",
+  },
+  {
+    name: "SSKM Central Relief Hospital (Demo)",
+    area: "Bhowanipore, Park Street, South Kolkata",
+    lat: 22.5396,
+    lng: 88.3425,
+    phone: "033-0000-1004",
+  },
+  {
+    name: "Bhangar Rural Health Unit (Demo)",
+    area: "Bhangar, South 24 Parganas",
+    lat: 22.4956,
+    lng: 88.6001,
+    phone: "033-0000-1005",
+  },
+];
+
+function findNearestHospital(request) {
+  const sosCoords = extractCoords(request.location);
+  const sosLower = (request.location || "").toLowerCase();
+
+  const ranked = DEMO_HOSPITALS.map((hospital) => {
+    let distanceKm = null;
+    let score = 9999;
+
+    if (sosCoords) {
+      distanceKm = getDistanceKm(
+        sosCoords.lat,
+        sosCoords.lng,
+        hospital.lat,
+        hospital.lng
+      );
+      score = distanceKm;
+    } else {
+      const tokens = hospital.area
+        .toLowerCase()
+        .split(/[\s,]+/)
+        .filter((w) => w.length > 3);
+      const matches = tokens.filter((t) => sosLower.includes(t));
+      if (matches.length > 0) {
+        score = Math.max(1, 5 - matches.length);
+      }
+    }
+
+    return { ...hospital, distanceKm, score };
+  }).sort((a, b) => a.score - b.score);
+
+  return ranked[0];
 }
 
 function Coordinator({
@@ -60,7 +140,9 @@ function Coordinator({
 
   const fetchTodayVolunteers = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/auth/volunteers`);
+      const res = await fetch(`${API_BASE}/api/auth/volunteers`, {
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       if (res.ok) {
         setLiveVolunteers(data);
@@ -90,8 +172,8 @@ function Coordinator({
           <h3>Authorized Personnel Only</h3>
           <p>
             You are currently signed in as a <strong>Resident</strong>. Click{" "}
-            <strong>Switch Role</strong> in the top-right header and sign in as
-            a <strong>Coordinator</strong> or <strong>Volunteer</strong> to
+            <strong>Logout</strong> in the top-right header and sign in as a{" "}
+            <strong>Coordinator</strong> or <strong>Volunteer</strong> to
             manage dispatch queues and alerts.
           </p>
         </div>
@@ -120,10 +202,8 @@ function Coordinator({
     try {
       const res = await fetch(`${API_BASE}/api/auth/volunteer-checkin`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
-          phone: currentUser.phone,
-          name: currentUser.name,
           area: dutyArea || "Kolkata",
           availability: newStatus,
           lat: coords.lat,
@@ -148,7 +228,7 @@ function Coordinator({
     try {
       const res = await fetch(`${API_BASE}/api/requests/${requestId}/accept`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           volunteerName: currentUser.name,
           volunteerPhone: currentUser.phone,
@@ -172,7 +252,7 @@ function Coordinator({
     try {
       const res = await fetch(`${API_BASE}/api/requests/${requestId}/track`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           trackingStage: nextStage,
           volunteerLiveLocation: dutyArea || "",
@@ -353,9 +433,13 @@ function Coordinator({
     return null;
   };
 
-  // AI Coordinator Co-Pilot Briefing Generator
+  // AI Coordinator Co-Pilot: Full Live Situation Summary
   const generateCoordinatorBriefing = () => {
-    const unassignedCritical = activeRequests.filter(
+    const criticalList = activeRequests.filter(
+      (r) => r.priority === "Critical"
+    );
+    const highList = activeRequests.filter((r) => r.priority === "High");
+    const unassignedUrgent = activeRequests.filter(
       (r) =>
         r.status === "New" &&
         (r.priority === "Critical" || r.priority === "High")
@@ -363,27 +447,104 @@ function Coordinator({
     const availableVols = liveVolunteers.filter(
       (v) => v.availability === "Available"
     );
+    const busyVols = liveVolunteers.filter((v) => v.availability === "Busy");
     const stalledRequests = activeRequests.filter(
       (r) => r.status === "Assigned" && !r.reachedAt
     );
 
-    const hotspotRequest = unassignedCritical[0] || activeRequests[0] || null;
+    const totalPeopleAffected = activeRequests.reduce(
+      (sum, r) => sum + (Number(r.people) || 1),
+      0
+    );
+
+    // Group active requests by zone to find the busiest hotspot
+    const zoneCounts = {};
+    activeRequests.forEach((r) => {
+      const zone = (r.location || "Unknown Zone").split(",")[0].trim();
+      zoneCounts[zone] = (zoneCounts[zone] || 0) + 1;
+    });
+    const topZoneEntry = Object.entries(zoneCounts).sort(
+      (a, b) => b[1] - a[1]
+    )[0];
+
+    const hotspotRequest = unassignedUrgent[0] || activeRequests[0] || null;
     const hotspotArea = hotspotRequest
       ? hotspotRequest.location.split(",")[0].trim()
-      : null;
+      : topZoneEntry?.[0] || null;
 
-    let summary =
-      "All incoming SOS requests are resolved or under control. No active emergency hotspot detected.";
-    if (unassignedCritical.length > 0 && availableVols.length > 0) {
-      summary = `${unassignedCritical.length} urgent SOS call(s) broadcasting near ${hotspotArea}. ${availableVols.length} volunteer(s) are Online—AI recommends immediate dispatch of ${availableVols[0].name} if not self-claimed.`;
-    } else if (unassignedCritical.length > 0 && availableVols.length === 0) {
-      summary = `Alert: ${unassignedCritical.length} urgent SOS call(s) in ${hotspotArea}, but 0 field volunteers are currently Online. Recommend mobilizing backup teams or broadcasting a public safety alert.`;
+    // Volunteer coverage status
+    let coverageStatus = "Adequate";
+    if (unassignedUrgent.length > 0 && availableVols.length === 0) {
+      coverageStatus = "Critical Shortage";
+    } else if (unassignedUrgent.length > availableVols.length) {
+      coverageStatus = "Stretched";
+    }
+
+    // Build clear summary bullets
+    const bullets = [];
+
+    if (activeRequests.length === 0) {
+      bullets.push(
+        "All SOS requests are resolved or under control. No active emergency hotspot detected."
+      );
+    } else {
+      bullets.push(
+        `${activeRequests.length} active SOS request(s) affecting ~${totalPeopleAffected} people (${criticalList.length} Critical, ${highList.length} High). Primary hotspot: ${hotspotArea}.`
+      );
+    }
+
+    if (availableVols.length > 0) {
+      const zones = [
+        ...new Set(availableVols.map((v) => v.area || "Active Zone")),
+      ]
+        .slice(0, 3)
+        .join(", ");
+      bullets.push(
+        `${availableVols.length} volunteer(s) Online & Ready (${zones}) · ${busyVols.length} currently Busy on missions.`
+      );
+    } else {
+      bullets.push(
+        `0 volunteers are currently Online (${busyVols.length} Busy). Consider publishing a public advisory or mobilizing backup teams.`
+      );
+    }
+
+    if (unassignedUrgent.length > 0) {
+      bullets.push(
+        `${unassignedUrgent.length} urgent request(s) are still unassigned. Top case: ${unassignedUrgent[0].requestId} (${unassignedUrgent[0].category}, Score ${unassignedUrgent[0].priorityScore || 70}/100).`
+      );
+    }
+
+    if (stalledRequests.length > 0) {
+      bullets.push(
+        `${stalledRequests.length} assigned mission(s) have not confirmed arrival yet—check responder progress or send backup.`
+      );
+    }
+
+    // Single clearest recommended action
+    let nextAction = "Monitor live incoming SOS pings.";
+    if (unassignedUrgent.length > 0 && availableVols.length > 0) {
+      const best = getRankedVolunteersForRequest(unassignedUrgent[0]).find(
+        (v) => v.availability === "Available"
+      );
+      nextAction = best
+        ? `Dispatch ${best.name} (${best.proximityLabel}) to ${unassignedUrgent[0].requestId}.`
+        : `Assign an available volunteer to ${unassignedUrgent[0].requestId}.`;
+    } else if (unassignedUrgent.length > 0 && availableVols.length === 0) {
+      nextAction = `Publish an alert for ${hotspotArea} and request backup responders.`;
     } else if (stalledRequests.length > 0) {
-      summary = `${stalledRequests.length} accepted mission(s) have not yet confirmed arrival at the location. Monitor responder tracking or dispatch backup.`;
+      nextAction = `Follow up with the responder assigned to ${stalledRequests[0].requestId}.`;
     }
 
     return {
-      summary,
+      summary: bullets[0],
+      bullets,
+      coverageStatus,
+      nextAction,
+      criticalCount: criticalList.length,
+      highCount: highList.length,
+      availableCount: availableVols.length,
+      busyCount: busyVols.length,
+      totalPeopleAffected,
       hotspotRequest,
       hotspotArea,
     };
@@ -466,14 +627,16 @@ function Coordinator({
       "Dry Rations",
     ]);
     if (
-      categories.includes("Medical Support") ||
-      categories.includes("Rescue / Trapped")
+      categories.includes("Medical Emergencies") ||
+      categories.includes("Earthquake") ||
+      categories.includes("Landslides") ||
+      categories.includes("Fire Breakouts")
     ) {
       facilitySet.add("First Aid & Medical Desk");
     }
     if (
-      categories.includes("Shelter Needed") ||
-      categories.includes("Flood / Waterlogging")
+      categories.includes("Floods") ||
+      categories.includes("Cyclones")
     ) {
       facilitySet.add("Elevated Dry Bedding & Sanitation");
     }
@@ -872,6 +1035,12 @@ function Coordinator({
                   <strong>Emergency Details:</strong>{" "}
                   {ping.description || "Voice note attached"}
                 </p>
+                {ping.dispatchReason && (
+                  <p style={{ fontSize: "0.85rem", color: "#475569" }}>
+                    <strong>AI Reason:</strong> {ping.dispatchReason}
+                    {ping.estimatedEta ? ` · ETA: ${ping.estimatedEta}` : ""}
+                  </p>
+                )}
                 {ping.voiceMessage && (
                   <div style={{ marginTop: "8px" }}>
                     <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>
@@ -1081,14 +1250,95 @@ function Coordinator({
             </button>
           </div>
 
-          <p
+          {/* Quick AI Snapshot Badges */}
+          <div
             style={{
-              marginTop: "8px",
-              marginBottom: "8px",
-              color: "#1e293b",
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "8px",
+              marginTop: "10px",
+              marginBottom: "10px",
             }}
           >
-            <strong>AI Situation Briefing:</strong> {aiBriefing.summary}
+            <span
+              style={{
+                padding: "4px 10px",
+                borderRadius: "999px",
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                backgroundColor: "#fee2e2",
+                color: "#b91c1c",
+              }}
+            >
+              Critical: {aiBriefing.criticalCount}
+            </span>
+            <span
+              style={{
+                padding: "4px 10px",
+                borderRadius: "999px",
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                backgroundColor: "#fef3c7",
+                color: "#b45309",
+              }}
+            >
+              High: {aiBriefing.highCount}
+            </span>
+            <span
+              style={{
+                padding: "4px 10px",
+                borderRadius: "999px",
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                backgroundColor: "#dcfce7",
+                color: "#15803d",
+              }}
+            >
+              Online Volunteers: {aiBriefing.availableCount} (Busy:{" "}
+              {aiBriefing.busyCount})
+            </span>
+            <span
+              style={{
+                padding: "4px 10px",
+                borderRadius: "999px",
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                backgroundColor:
+                  aiBriefing.coverageStatus === "Adequate"
+                    ? "#e0f2fe"
+                    : "#ffedd5",
+                color:
+                  aiBriefing.coverageStatus === "Adequate"
+                    ? "#0369a1"
+                    : "#c2410c",
+              }}
+            >
+              Coverage: {aiBriefing.coverageStatus}
+            </span>
+          </div>
+
+          <ul
+            style={{
+              margin: "0 0 10px 18px",
+              padding: 0,
+              color: "#1e293b",
+              fontSize: "0.9rem",
+              lineHeight: "1.5",
+            }}
+          >
+            {aiBriefing.bullets.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+
+          <p
+            style={{
+              margin: "0 0 10px 0",
+              fontSize: "0.88rem",
+              color: "#0f172a",
+            }}
+          >
+            <strong>Recommended Next Step:</strong> {aiBriefing.nextAction}
           </p>
 
           {aiBriefing.hotspotRequest &&
@@ -1400,6 +1650,12 @@ function Coordinator({
                 <strong>Description:</strong>{" "}
                 {request.description || "Voice note attached"}
               </p>
+              {request.dispatchReason && (
+                <p style={{ fontSize: "0.86rem", color: "#475569" }}>
+                  <strong>AI Triage Reason:</strong> {request.dispatchReason}
+                  {request.estimatedEta ? ` · ETA: ${request.estimatedEta}` : ""}
+                </p>
+              )}
               {request.voiceMessage && (
                 <div style={{ marginTop: "8px", marginBottom: "8px" }}>
                   <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>
@@ -1442,6 +1698,77 @@ function Coordinator({
                   )}
                 </p>
               )}
+
+              {request.ambulanceNeeded && (
+                <p>
+                  <span
+                    style={{
+                      display: "inline-block",
+                      padding: "3px 10px",
+                      borderRadius: "999px",
+                      backgroundColor: "#fee2e2",
+                      color: "#b91c1c",
+                      fontWeight: "700",
+                      fontSize: "0.82rem",
+                    }}
+                  >
+                    Ambulance Requested
+                  </span>
+                </p>
+              )}
+
+              {currentUser.role === "Coordinator" &&
+                request.ambulanceNeeded &&
+                !isResolved &&
+                (() => {
+                  const nearestHospital = findNearestHospital(request);
+                  return (
+                    <div
+                      style={{
+                        marginTop: "8px",
+                        marginBottom: "10px",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        backgroundColor: "#fef2f2",
+                        border: "1px solid #fecaca",
+                        display: "flex",
+                        flexWrap: "wrap",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "10px",
+                      }}
+                    >
+                      <div style={{ fontSize: "0.86rem", color: "#7f1d1d" }}>
+                        <strong>Nearest Hospital Ambulance (Demo):</strong>{" "}
+                        {nearestHospital.name}
+                        {nearestHospital.distanceKm !== null
+                          ? ` (${nearestHospital.distanceKm.toFixed(1)} km away)`
+                          : ` (${nearestHospital.area})`}
+                      </div>
+                      <a
+                        href={`tel:${nearestHospital.phone}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          alert(
+                            `DEMO: Calling Ambulance at ${nearestHospital.name}\nPhone: ${nearestHospital.phone}\nPatient Location: ${request.location}`
+                          );
+                        }}
+                        style={{
+                          padding: "7px 12px",
+                          backgroundColor: "#dc2626",
+                          color: "#ffffff",
+                          borderRadius: "6px",
+                          textDecoration: "none",
+                          fontSize: "0.84rem",
+                          fontWeight: "700",
+                        }}
+                      >
+                        Call Ambulance ({nearestHospital.phone})
+                      </a>
+                    </div>
+                  );
+                })()}
+
               <p>
                 <strong>Assigned Volunteer:</strong>{" "}
                 {request.assignedVolunteer || "Unassigned"}

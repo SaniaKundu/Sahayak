@@ -6,6 +6,8 @@ import {
   MapPin,
   ClipboardList,
   Users,
+  User as UserIcon,
+  LogOut,
   Menu,
   X,
   Heart,
@@ -24,9 +26,21 @@ const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const API_URL = `${API_BASE}/api/requests`;
 const ALERTS_URL = `${API_BASE}/api/alerts`;
 const SHELTERS_URL = `${API_BASE}/api/shelters`;
-const AUTH_URL = `${API_BASE}/api/auth/login`;
+const AUTH_BASE = `${API_BASE}/api/auth`;
+
+// Helper: attach JWT token to protected API requests
+function getAuthHeaders(token) {
+  const activeToken = token || localStorage.getItem("sahayak_token");
+  return {
+    "Content-Type": "application/json",
+    ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+  };
+}
 
 function App() {
+  const [token, setToken] = useState(() =>
+    localStorage.getItem("sahayak_token")
+  );
   const [currentUser, setCurrentUser] = useState(() => {
     const saved = localStorage.getItem("sahayak_user");
     return saved ? JSON.parse(saved) : null;
@@ -58,9 +72,27 @@ function App() {
     };
   }, []);
 
-  const fetchRequests = async () => {
+  const handleLogout = () => {
+    setCurrentUser(null);
+    setToken(null);
+    setRequests([]);
+    localStorage.removeItem("sahayak_user");
+    localStorage.removeItem("sahayak_token");
+    localStorage.removeItem("sahayak_cached_requests");
+    setActivePage("Home");
+  };
+
+  const fetchRequests = async (activeToken = token) => {
+    if (!activeToken) return;
     try {
-      const response = await fetch(API_URL);
+      const response = await fetch(API_URL, {
+        headers: getAuthHeaders(activeToken),
+      });
+      if (response.status === 401) {
+        // Token expired or invalid -> force clean logout
+        handleLogout();
+        return;
+      }
       const data = await response.json();
       if (response.ok) {
         setRequests(data);
@@ -100,49 +132,119 @@ function App() {
     }
   };
 
+  // Verify saved session on load & refresh latest profile
   useEffect(() => {
-    fetchRequests();
+    if (!token) return;
+
+    const verifySession = async () => {
+      try {
+        const res = await fetch(`${AUTH_BASE}/me`, {
+          headers: getAuthHeaders(token),
+        });
+        if (res.status === 401) {
+          handleLogout();
+          return;
+        }
+        const data = await res.json();
+        if (res.ok && data.user) {
+          setCurrentUser(data.user);
+          localStorage.setItem("sahayak_user", JSON.stringify(data.user));
+        }
+      } catch {
+        // Keep cached user while offline
+      }
+    };
+
+    verifySession();
+  }, [token]);
+
+  useEffect(() => {
     fetchAlerts();
     fetchShelters();
 
+    if (!token) return;
+    fetchRequests(token);
+
     // Live sync every 5 seconds for Rapido-style SOS pings & responder tracking
     const liveSyncInterval = setInterval(() => {
-      fetchRequests();
+      fetchRequests(token);
     }, 5000);
 
     return () => clearInterval(liveSyncInterval);
-  }, []);
+  }, [token]);
 
-  const handleLogin = async (loginData) => {
+  const handleAuthSuccess = (newToken, user) => {
+    setToken(newToken);
+    setCurrentUser(user);
+    localStorage.setItem("sahayak_token", newToken);
+    localStorage.setItem("sahayak_user", JSON.stringify(user));
+    setActivePage("Home");
+  };
+
+  const handleLogin = async ({ phone, password }) => {
     try {
-      const response = await fetch(AUTH_URL, {
+      const response = await fetch(`${AUTH_BASE}/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(loginData),
+        body: JSON.stringify({ phone, password }),
       });
       const data = await response.json();
       if (!response.ok) {
-        alert(data.message || "Sign-in failed");
-        return;
+        return { error: data.message || "Login failed." };
       }
-      setCurrentUser(data.user);
-      localStorage.setItem("sahayak_user", JSON.stringify(data.user));
-    } catch (error) {
-      alert("Cannot connect to backend server on port 5000.");
+      handleAuthSuccess(data.token, data.user);
+      return { ok: true };
+    } catch {
+      return { error: "Cannot connect to backend server." };
     }
   };
 
-  const handleLogout = () => {
-    setCurrentUser(null);
-    localStorage.removeItem("sahayak_user");
-    setActivePage("Home");
+  const handleRegister = async (registerData) => {
+    try {
+      const response = await fetch(`${AUTH_BASE}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(registerData),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        return { error: data.message || "Registration failed." };
+      }
+      handleAuthSuccess(data.token, data.user);
+      return { ok: true };
+    } catch {
+      return { error: "Cannot connect to backend server." };
+    }
+  };
+
+  const handleUpdateProfile = async (profileData) => {
+    try {
+      const response = await fetch(`${AUTH_BASE}/profile`, {
+        method: "PATCH",
+        headers: getAuthHeaders(token),
+        body: JSON.stringify(profileData),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        return { error: data.message || "Failed to update profile." };
+      }
+      setCurrentUser(data.user);
+      localStorage.setItem("sahayak_user", JSON.stringify(data.user));
+      if (data.token) {
+        setToken(data.token);
+        localStorage.setItem("sahayak_token", data.token);
+      }
+      return { ok: true, message: data.message || "Profile updated!" };
+    } catch {
+      return { error: "Cannot connect to backend server." };
+    }
   };
 
   const handleSOSSubmit = async (formData) => {
     try {
       const response = await fetch(API_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(token),
         body: JSON.stringify({
           ...formData,
           people: Number(formData.people),
@@ -194,14 +296,15 @@ function App() {
       try {
         const response = await fetch(API_URL, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getAuthHeaders(token),
           body: JSON.stringify({
             name: draft.name,
             phone: draft.phone,
             category: draft.category,
             location: draft.location,
             people: Number(draft.people),
-            description: draft.description,
+            description: draft.description || "",
+            voiceMessage: draft.voiceMessage || "",
           }),
         });
         const data = await response.json();
@@ -229,7 +332,7 @@ function App() {
     try {
       const response = await fetch(ALERTS_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(token),
         body: JSON.stringify(alertForm),
       });
       const data = await response.json();
@@ -248,7 +351,7 @@ function App() {
     try {
       const response = await fetch(SHELTERS_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(token),
         body: JSON.stringify(shelterForm),
       });
       const data = await response.json();
@@ -267,7 +370,7 @@ function App() {
     try {
       const response = await fetch(`${API_URL}/${id}/status`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(token),
         body: JSON.stringify({ status: newStatus }),
       });
 
@@ -290,7 +393,7 @@ function App() {
     try {
       const response = await fetch(`${API_URL}/${id}/assign`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(token),
         body: JSON.stringify({ volunteer: volunteerName }),
       });
 
@@ -310,8 +413,10 @@ function App() {
     }
   };
 
-  if (!currentUser) {
-    return <LoginScreen onLogin={handleLogin} />;
+  if (!currentUser || !token) {
+    return (
+      <AuthScreen onLogin={handleLogin} onRegister={handleRegister} />
+    );
   }
 
   const navigation = [
@@ -332,6 +437,7 @@ function App() {
           },
         ]
       : []),
+    { name: "Profile", icon: UserIcon },
   ];
 
   const userInitial = currentUser.name
@@ -399,27 +505,49 @@ function App() {
           </div>
 
           <div className="user-profile" style={{ gap: "10px" }}>
-            <div className="user-avatar">{userInitial}</div>
-            <div>
-              <span style={{ display: "block", fontWeight: "600" }}>
-                {currentUser.name}
-              </span>
-              <small style={{ fontSize: "0.75rem", color: "#64748b" }}>
-                {isOffline ? "Offline Mode" : currentUser.role}
-              </small>
-            </div>
+            <button
+              type="button"
+              onClick={() => setActivePage("Profile")}
+              title="View Profile"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                background: "transparent",
+                border: "none",
+                cursor: "pointer",
+                padding: 0,
+                textAlign: "left",
+              }}
+            >
+              <div className="user-avatar">{userInitial}</div>
+              <div>
+                <span style={{ display: "block", fontWeight: "600" }}>
+                  {currentUser.name}
+                </span>
+                <small style={{ fontSize: "0.75rem", color: "#64748b" }}>
+                  {isOffline ? "Offline Mode" : currentUser.role}
+                </small>
+              </div>
+            </button>
             <button
               onClick={handleLogout}
               style={{
-                padding: "5px 10px",
+                display: "flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: "6px 10px",
                 fontSize: "0.8rem",
                 borderRadius: "6px",
-                border: "1px solid #cbd5e1",
-                backgroundColor: "#f8fafc",
+                border: "1px solid #fecaca",
+                backgroundColor: "#fef2f2",
+                color: "#b91c1c",
+                fontWeight: 600,
                 cursor: "pointer",
               }}
             >
-              Switch Role
+              <LogOut size={14} />
+              <span>Logout</span>
             </button>
           </div>
         </header>
@@ -461,7 +589,7 @@ function App() {
               currentUser={currentUser}
             />
           )}
-         {activePage === "Coordinator" && (
+          {activePage === "Coordinator" && (
             <Coordinator
               requests={requests}
               shelters={shelters}
@@ -470,6 +598,13 @@ function App() {
               onAssignVolunteer={handleAssignVolunteer}
               onPublishAlert={handlePublishAlert}
               onAddShelter={handleAddShelter}
+            />
+          )}
+          {activePage === "Profile" && (
+            <ProfileView
+              currentUser={currentUser}
+              onUpdateProfile={handleUpdateProfile}
+              onLogout={handleLogout}
             />
           )}
         </div>
@@ -486,14 +621,65 @@ function App() {
   );
 }
 
-function LoginScreen({ onLogin }) {
+function AuthScreen({ onLogin, onRegister }) {
+  const [mode, setMode] = useState("login"); // "login" | "register"
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [role, setRole] = useState("Resident");
+  const [area, setArea] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const strongPasswordRegex =
+    /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+
+  const passwordChecks = {
+    length: password.length >= 8,
+    upper: /[A-Z]/.test(password),
+    lower: /[a-z]/.test(password),
+    number: /\d/.test(password),
+    special: /[^A-Za-z0-9]/.test(password),
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    onLogin({ name, phone, role });
+    setError("");
+
+    const cleanPhone = phone.trim();
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      setError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+
+    if (mode === "register" && !strongPasswordRegex.test(password)) {
+      setError(
+        "Password must be at least 8 characters and include an uppercase letter, lowercase letter, number, and special character."
+      );
+      return;
+    }
+
+    setLoading(true);
+
+    const result =
+      mode === "login"
+        ? await onLogin({ phone: cleanPhone, password })
+        : await onRegister({
+            name,
+            phone: cleanPhone,
+            email,
+            password,
+            role,
+            area,
+            inviteCode,
+          });
+
+    setLoading(false);
+    if (result?.error) {
+      setError(result.error);
+    }
   };
 
   return (
@@ -509,7 +695,7 @@ function LoginScreen({ onLogin }) {
     >
       <div
         className="content-card"
-        style={{ maxWidth: "430px", width: "100%", padding: "28px" }}
+        style={{ maxWidth: "440px", width: "100%", padding: "28px" }}
       >
         <div
           style={{
@@ -530,30 +716,103 @@ function LoginScreen({ onLogin }) {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: "grid", gap: "12px" }}>
-          <label style={{ fontWeight: "600", fontSize: "0.9rem" }}>
-            Full Name
-          </label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Enter your name"
-            required
-            style={{
-              padding: "10px",
-              borderRadius: "8px",
-              border: "1px solid #cbd5e1",
+        {/* Mode Switcher Tabs */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: "8px",
+            marginBottom: "16px",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setMode("login");
+              setError("");
             }}
-          />
+            style={{
+              padding: "9px",
+              borderRadius: "8px",
+              border: mode === "login" ? "none" : "1px solid #cbd5e1",
+              backgroundColor: mode === "login" ? "#0f766e" : "#f8fafc",
+              color: mode === "login" ? "#fff" : "#334155",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Login
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode("register");
+              setError("");
+            }}
+            style={{
+              padding: "9px",
+              borderRadius: "8px",
+              border: mode === "register" ? "none" : "1px solid #cbd5e1",
+              backgroundColor: mode === "register" ? "#0f766e" : "#f8fafc",
+              color: mode === "register" ? "#fff" : "#334155",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Register
+          </button>
+        </div>
 
-          <label style={{ fontWeight: "600", fontSize: "0.9rem" }}>
+        {error && (
+          <div
+            style={{
+              backgroundColor: "#fef2f2",
+              color: "#b91c1c",
+              border: "1px solid #fecaca",
+              padding: "9px 12px",
+              borderRadius: "8px",
+              fontSize: "0.85rem",
+              marginBottom: "12px",
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} style={{ display: "grid", gap: "10px" }}>
+          {mode === "register" && (
+            <>
+              <label style={{ fontWeight: "600", fontSize: "0.88rem" }}>
+                Full Name
+              </label>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Enter your name"
+                required
+                style={{
+                  padding: "10px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                }}
+              />
+            </>
+          )}
+
+          <label style={{ fontWeight: "600", fontSize: "0.88rem" }}>
             Mobile Number
           </label>
           <input
             type="tel"
+            inputMode="numeric"
+            pattern="[0-9]{10}"
+            maxLength={10}
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) =>
+              setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
+            }
             placeholder="Enter 10-digit mobile number"
+            title="Enter a valid 10-digit mobile number"
             required
             style={{
               padding: "10px",
@@ -562,34 +821,315 @@ function LoginScreen({ onLogin }) {
             }}
           />
 
-          <label style={{ fontWeight: "600", fontSize: "0.9rem" }}>
-            Access Role
+          {mode === "register" && (
+            <>
+              <label style={{ fontWeight: "600", fontSize: "0.88rem" }}>
+                Email (Optional)
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+                style={{
+                  padding: "10px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                }}
+              />
+            </>
+          )}
+
+          <label style={{ fontWeight: "600", fontSize: "0.88rem" }}>
+            Password
           </label>
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder={
+              mode === "register"
+                ? "Min 8 chars, A-Z, a-z, 0-9, symbol"
+                : "Enter password"
+            }
+            minLength={mode === "register" ? 8 : undefined}
+            required
             style={{
               padding: "10px",
               borderRadius: "8px",
               border: "1px solid #cbd5e1",
             }}
-          >
-            <option value="Resident">Resident (Send SOS & View Alerts)</option>
-            <option value="Volunteer">Volunteer (Field Response Team)</option>
-            <option value="Coordinator">
-              Coordinator (Manage Dispatch & Alerts)
-            </option>
-          </select>
+          />
+
+          {mode === "register" && (
+            <div
+              style={{
+                fontSize: "0.78rem",
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "4px 10px",
+                color: "#64748b",
+              }}
+            >
+              <span
+                style={{
+                  color: passwordChecks.length ? "#15803d" : "#64748b",
+                }}
+              >
+                {passwordChecks.length ? "✓" : "○"} 8+ characters
+              </span>
+              <span
+                style={{
+                  color: passwordChecks.upper ? "#15803d" : "#64748b",
+                }}
+              >
+                {passwordChecks.upper ? "✓" : "○"} 1 uppercase (A–Z)
+              </span>
+              <span
+                style={{
+                  color: passwordChecks.lower ? "#15803d" : "#64748b",
+                }}
+              >
+                {passwordChecks.lower ? "✓" : "○"} 1 lowercase (a–z)
+              </span>
+              <span
+                style={{
+                  color: passwordChecks.number ? "#15803d" : "#64748b",
+                }}
+              >
+                {passwordChecks.number ? "✓" : "○"} 1 number (0–9)
+              </span>
+              <span
+                style={{
+                  color: passwordChecks.special ? "#15803d" : "#64748b",
+                }}
+              >
+                {passwordChecks.special ? "✓" : "○"} 1 symbol (!@#$...)
+              </span>
+            </div>
+          )}
+
+          {mode === "register" && (
+            <>
+              <label style={{ fontWeight: "600", fontSize: "0.88rem" }}>
+                Area / Locality (Optional)
+              </label>
+              <input
+                value={area}
+                onChange={(e) => setArea(e.target.value)}
+                placeholder="e.g., Salt Lake, Newtown, Bhangar"
+                style={{
+                  padding: "10px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                }}
+              />
+
+              <label style={{ fontWeight: "600", fontSize: "0.88rem" }}>
+                Access Role
+              </label>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                style={{
+                  padding: "10px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                }}
+              >
+                <option value="Resident">
+                  Resident (Send SOS & View Alerts)
+                </option>
+                <option value="Volunteer">
+                  Volunteer (Field Response Team)
+                </option>
+                <option value="Coordinator">
+                  Coordinator (Manage Dispatch & Alerts)
+                </option>
+              </select>
+
+              {role === "Coordinator" && (
+                <>
+                  <label style={{ fontWeight: "600", fontSize: "0.88rem" }}>
+                    Coordinator Invite Code
+                  </label>
+                  <input
+                    type="password"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    placeholder="Enter invite code (if required)"
+                    style={{
+                      padding: "10px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                    }}
+                  />
+                </>
+              )}
+            </>
+          )}
 
           <button
             type="submit"
             className="sos-button"
+            disabled={loading}
             style={{ justifyContent: "center", marginTop: "8px" }}
           >
-            Continue to SAHAYAK
+            {loading
+              ? "Please wait..."
+              : mode === "login"
+              ? "Sign In to SAHAYAK"
+              : "Create Account"}
           </button>
         </form>
       </div>
+    </div>
+  );
+}
+
+function ProfileView({ currentUser, onUpdateProfile, onLogout }) {
+  const [name, setName] = useState(currentUser.name || "");
+  const [email, setEmail] = useState(currentUser.email || "");
+  const [area, setArea] = useState(currentUser.area || "");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setMessage("");
+    setError("");
+    setSaving(true);
+    const result = await onUpdateProfile({ name, email, area });
+    setSaving(false);
+    if (result?.error) {
+      setError(result.error);
+    } else {
+      setMessage(result?.message || "Profile updated successfully!");
+    }
+  };
+
+  return (
+    <div className="content-card" style={{ maxWidth: "560px" }}>
+      <h2>My Profile</h2>
+      <p>Manage your personal details and account privacy settings.</p>
+
+      <div
+        className="request-card"
+        style={{ marginTop: "16px", marginBottom: "18px" }}
+      >
+        <p>
+          <strong>Role:</strong> {currentUser.role}
+        </p>
+        <p>
+          <strong>Mobile Number:</strong> {currentUser.phone}
+        </p>
+        <p>
+          <strong>Account Status:</strong> Active & Protected
+        </p>
+        {currentUser.createdAt && (
+          <small style={{ color: "#64748b" }}>
+            Member since {new Date(currentUser.createdAt).toLocaleDateString()}
+          </small>
+        )}
+      </div>
+
+      {message && (
+        <div
+          style={{
+            backgroundColor: "#f0fdf4",
+            color: "#15803d",
+            border: "1px solid #bbf7d0",
+            padding: "9px 12px",
+            borderRadius: "8px",
+            fontSize: "0.85rem",
+            marginBottom: "12px",
+          }}
+        >
+          {message}
+        </div>
+      )}
+      {error && (
+        <div
+          style={{
+            backgroundColor: "#fef2f2",
+            color: "#b91c1c",
+            border: "1px solid #fecaca",
+            padding: "9px 12px",
+            borderRadius: "8px",
+            fontSize: "0.85rem",
+            marginBottom: "12px",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSave} style={{ display: "grid", gap: "10px" }}>
+        <label style={{ fontWeight: 600, fontSize: "0.9rem" }}>Full Name</label>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          style={{
+            padding: "10px",
+            borderRadius: "8px",
+            border: "1px solid #cbd5e1",
+          }}
+        />
+
+        <label style={{ fontWeight: 600, fontSize: "0.9rem" }}>Email</label>
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="Optional email address"
+          style={{
+            padding: "10px",
+            borderRadius: "8px",
+            border: "1px solid #cbd5e1",
+          }}
+        />
+
+        <label style={{ fontWeight: 600, fontSize: "0.9rem" }}>
+          Default Area / Locality
+        </label>
+        <input
+          value={area}
+          onChange={(e) => setArea(e.target.value)}
+          placeholder="e.g., Salt Lake, Newtown, Bhangar"
+          style={{
+            padding: "10px",
+            borderRadius: "8px",
+            border: "1px solid #cbd5e1",
+          }}
+        />
+
+        <div style={{ display: "flex", gap: "10px", marginTop: "10px" }}>
+          <button type="submit" className="sos-button" disabled={saving}>
+            {saving ? "Saving..." : "Save Changes"}
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              padding: "10px 16px",
+              borderRadius: "8px",
+              border: "1px solid #fecaca",
+              backgroundColor: "#fef2f2",
+              color: "#b91c1c",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            <LogOut size={16} />
+            <span>Log Out</span>
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

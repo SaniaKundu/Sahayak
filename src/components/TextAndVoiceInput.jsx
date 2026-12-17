@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
 export default function TextAndVoiceInput({
   description,
@@ -6,6 +6,7 @@ export default function TextAndVoiceInput({
   onAudioChange,
 }) {
   const [isDictating, setIsDictating] = useState(false);
+  const [interimText, setInterimText] = useState("");
   const [language, setLanguage] = useState("en-IN");
   const [isRecording, setIsRecording] = useState(false);
   const [audioUrl, setAudioUrl] = useState(null);
@@ -15,14 +16,29 @@ export default function TextAndVoiceInput({
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
 
-  // 1. Voice-to-Text (fills the typed message box)
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+      }
+    };
+  }, [audioUrl]);
+
+  // 1. Voice-to-Text (live preview + appends finalized text to description)
   const toggleDictation = () => {
     setError("");
+    setInterimText("");
+
     const SpeechRecognition =
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      setError("Speech-to-text is not supported in this browser. Try Chrome or Edge.");
+      setError(
+        "Speech-to-text is not supported in this browser. Please use Google Chrome or Microsoft Edge."
+      );
       return;
     }
 
@@ -32,38 +48,78 @@ export default function TextAndVoiceInput({
       return;
     }
 
+    // Avoid mic conflict if voice note recording is running
+    if (isRecording) {
+      stopRecording();
+    }
+
     const recognition = new SpeechRecognition();
     recognition.lang = language;
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.continuous = true;
+    recognition.maxAlternatives = 1;
 
     recognition.onresult = (event) => {
-      let spokenText = "";
+      let finalChunk = "";
+      let liveChunk = "";
+
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        spokenText += event.results[i][0].transcript + " ";
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          finalChunk += transcript + " ";
+        } else {
+          liveChunk += transcript;
+        }
       }
-      onDescriptionChange((prev) =>
-        prev ? `${prev.trim()} ${spokenText.trim()}` : spokenText.trim()
-      );
+
+      setInterimText(liveChunk.trim());
+
+      if (finalChunk.trim()) {
+        onDescriptionChange((prev) =>
+          prev ? `${prev.trim()} ${finalChunk.trim()}` : finalChunk.trim()
+        );
+      }
     };
 
-    recognition.onerror = () => {
-      setError("Could not capture speech. Check microphone permission.");
+    recognition.onerror = (event) => {
+      if (event.error === "no-speech") {
+        setError("No speech detected. Speak clearly closer to the mic and try again.");
+      } else if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        setError("Microphone permission denied. Allow mic access in your browser address bar.");
+      } else if (event.error === "network") {
+        setError("Network error during speech recognition. Check your internet connection.");
+      } else if (event.error !== "aborted") {
+        setError(`Speech recognition error: ${event.error}`);
+      }
       setIsDictating(false);
+      setInterimText("");
     };
 
     recognition.onend = () => {
       setIsDictating(false);
+      setInterimText("");
     };
 
-    recognitionRef.current = recognition;
-    recognition.start();
-    setIsDictating(true);
+    try {
+      recognitionRef.current = recognition;
+      recognition.start();
+      setIsDictating(true);
+    } catch {
+      setError("Could not start microphone. Please wait a second and try again.");
+      setIsDictating(false);
+    }
   };
 
   // 2. Audio Voice Note (attaches playable audio)
   const startRecording = async () => {
     setError("");
+
+    // Avoid mic conflict if dictation is running
+    if (isDictating && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsDictating(false);
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
@@ -112,7 +168,7 @@ export default function TextAndVoiceInput({
         Emergency Description (Type or Speak)
       </label>
 
-      {/* Typed message box (also receives voice-to-text) */}
+      {/* Typed message box (also receives finalized voice-to-text) */}
       <textarea
         rows={4}
         placeholder="Type your emergency details here, or tap Speak to Type..."
@@ -127,14 +183,33 @@ export default function TextAndVoiceInput({
         }}
       />
 
+      {/* Live speech preview while talking */}
+      {isDictating && (
+        <div
+          style={{
+            fontSize: "13px",
+            color: "#0f766e",
+            backgroundColor: "#f0fdfa",
+            border: "1px solid #99f6e4",
+            borderRadius: "6px",
+            padding: "6px 10px",
+          }}
+        >
+          <strong>Listening ({language}):</strong>{" "}
+          {interimText || "Speak now..."}
+        </div>
+      )}
+
       {/* Action buttons row */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
         <select
           value={language}
           onChange={(e) => setLanguage(e.target.value)}
+          disabled={isDictating}
           style={{ padding: "8px", borderRadius: "6px", border: "1px solid #d1d5db" }}
         >
           <option value="en-IN">English (India)</option>
+          <option value="en-US">English (US)</option>
           <option value="bn-IN">বাংলা (Bengali)</option>
           <option value="hi-IN">हिन्दी (Hindi)</option>
         </select>

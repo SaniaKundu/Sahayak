@@ -10,7 +10,19 @@ const userSchema = new mongoose.Schema(
     phone: {
       type: String,
       required: true,
+      unique: true,
       trim: true,
+    },
+    email: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: "",
+    },
+    password: {
+      type: String,
+      required: true,
+      select: false, // Never returned in API responses unless explicitly requested
     },
     role: {
       type: String,

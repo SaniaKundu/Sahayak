@@ -1,16 +1,16 @@
 /* ==========================================================================
    SAHAYAK — Base Reset & Modern Civic Portal Typography (src/index.css)
-   Aligned with Warm Saffron (#FF9933 / #FDF2E3), Crisp White (#FFFFFF),
-   and Civic Green (#157347 / #E8F6EE) theme variables in App.css
+   Aligned with Warm Saffron (#FF9933), Crisp White (#FFFFFF),
+   and Civic Green (#146C43) theme variables in App.css
    ========================================================================== */
 
 :root {
-  --civic-bg: #f7f8f7;
+  --civic-bg: #f4f6f5;
   --civic-surface: #ffffff;
-  --civic-text: #1e293b;
+  --civic-text: #0f172a;
   --saffron-main: #ff9933;
-  --green-civic: #157347;
-  --green-civic-hover: #115c39;
+  --green-civic: #146c43;
+  --green-civic-hover: #0f5132;
 }
 
 * {
@@ -47,6 +47,10 @@ textarea {
 
 button {
   cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
 }
 
 button:focus-visible,

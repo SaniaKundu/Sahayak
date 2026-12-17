@@ -10,6 +10,7 @@ const helpRequestSchema = new mongoose.Schema(
     people: { type: Number, default: 1 },
     description: { type: String, default: "" },
     voiceMessage: { type: String, default: "" },
+    ambulanceNeeded: { type: Boolean, default: false },
     priority: { type: String, default: "High" },
     priorityScore: { type: Number, default: 70 },
     recommendedTeam: { type: String, default: "" },
