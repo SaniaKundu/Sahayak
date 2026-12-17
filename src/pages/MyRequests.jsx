@@ -52,7 +52,21 @@ function MyRequests({ requests, offlineDrafts, onSyncDrafts, currentUser }) {
             Status: <strong>{draft.status}</strong>
           </p>
           <p>Location: {draft.location}</p>
-          <p>Description: {draft.description}</p>
+          <p>
+            Description: {draft.description || "Voice note attached"}
+          </p>
+          {draft.voiceMessage && (
+            <div style={{ marginTop: "8px" }}>
+              <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                Voice Message:
+              </span>
+              <audio
+                controls
+                src={draft.voiceMessage}
+                style={{ width: "100%", height: "36px", marginTop: "4px" }}
+              />
+            </div>
+          )}
         </div>
       ))}
 
@@ -78,7 +92,21 @@ function MyRequests({ requests, offlineDrafts, onSyncDrafts, currentUser }) {
               <p>Phone: {request.phone}</p>
               <p>Location: {request.location}</p>
               <p>People: {request.people}</p>
-              <p>Description: {request.description}</p>
+              <p>
+                Description: {request.description || "Voice note attached"}
+              </p>
+              {request.voiceMessage && (
+                <div style={{ marginTop: "8px" }}>
+                  <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                    Voice Message:
+                  </span>
+                  <audio
+                    controls
+                    src={request.voiceMessage}
+                    style={{ width: "100%", height: "36px", marginTop: "4px" }}
+                  />
+                </div>
+              )}
               <p>
                 Assigned Volunteer:{" "}
                 <strong>{request.assignedVolunteer || "Unassigned"}</strong>

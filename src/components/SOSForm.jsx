@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { X, Send, MapPin } from "lucide-react";
+import TextAndVoiceInput from "./TextAndVoiceInput";
 
 function SOSForm({ onClose, onSubmit, currentUser }) {
   const [formData, setFormData] = useState({
@@ -8,6 +9,7 @@ function SOSForm({ onClose, onSubmit, currentUser }) {
     category: "Medical Support",
     location: "",
     description: "",
+    voiceMessage: "",
     people: "1",
   });
 
@@ -18,6 +20,24 @@ function SOSForm({ onClose, onSubmit, currentUser }) {
       ...formData,
       [e.target.name]: e.target.value,
     });
+  };
+
+  // Supports both direct string input (typing) and updater function (voice-to-text)
+  const handleDescriptionChange = (valueOrUpdater) => {
+    setFormData((prev) => ({
+      ...prev,
+      description:
+        typeof valueOrUpdater === "function"
+          ? valueOrUpdater(prev.description)
+          : valueOrUpdater,
+    }));
+  };
+
+  const handleAudioChange = (audioData) => {
+    setFormData((prev) => ({
+      ...prev,
+      voiceMessage: audioData,
+    }));
   };
 
   const reverseGeocode = async (latitude, longitude) => {
@@ -86,6 +106,12 @@ function SOSForm({ onClose, onSubmit, currentUser }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+
+    if (!formData.description.trim() && !formData.voiceMessage) {
+      alert("Please describe your emergency by typing or recording a voice note.");
+      return;
+    }
+
     onSubmit(formData);
   };
 
@@ -178,13 +204,10 @@ function SOSForm({ onClose, onSubmit, currentUser }) {
             required
           />
 
-          <label>Describe Your Emergency</label>
-          <textarea
-            name="description"
-            value={formData.description}
-            onChange={handleChange}
-            placeholder="Describe injuries, water level, landmarks, or immediate needs..."
-            required
+          <TextAndVoiceInput
+            description={formData.description}
+            onDescriptionChange={handleDescriptionChange}
+            onAudioChange={handleAudioChange}
           />
 
           <button type="submit" className="submit-sos">

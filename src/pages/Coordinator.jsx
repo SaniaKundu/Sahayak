@@ -286,7 +286,8 @@ function Coordinator({
           ...vol,
           distanceScore,
           proximityLabel,
-          optionValue: `${vol.name} (${vol.area || "Field Unit"})`, optionLabel: `${vol.name} (${proximityLabel}) [${vol.availability}]`,
+          optionValue: `${vol.name} (${vol.area || "Field Unit"})`,
+          optionLabel: `${vol.name} (${proximityLabel}) [${vol.availability}]`,
         };
       })
       .sort((a, b) => {
@@ -374,9 +375,9 @@ function Coordinator({
     let summary =
       "All incoming SOS requests are resolved or under control. No active emergency hotspot detected.";
     if (unassignedCritical.length > 0 && availableVols.length > 0) {
-      summary = `${unassignedCritical.length} urgent SOS call(s) broadcasting near${hotspotArea}. ${availableVols.length} volunteer(s) are Online—AI recommends immediate dispatch of${availableVols[0].name} if not self-claimed.`;
+      summary = `${unassignedCritical.length} urgent SOS call(s) broadcasting near ${hotspotArea}. ${availableVols.length} volunteer(s) are Online—AI recommends immediate dispatch of ${availableVols[0].name} if not self-claimed.`;
     } else if (unassignedCritical.length > 0 && availableVols.length === 0) {
-      summary = `Alert: ${unassignedCritical.length} urgent SOS call(s) in${hotspotArea}, but 0 field volunteers are currently Online. Recommend mobilizing backup teams or broadcasting a public safety alert.`;
+      summary = `Alert: ${unassignedCritical.length} urgent SOS call(s) in ${hotspotArea}, but 0 field volunteers are currently Online. Recommend mobilizing backup teams or broadcasting a public safety alert.`;
     } else if (stalledRequests.length > 0) {
       summary = `${stalledRequests.length} accepted mission(s) have not yet confirmed arrival at the location. Monitor responder tracking or dispatch backup.`;
     }
@@ -401,7 +402,20 @@ function Coordinator({
     const areaName = target.location.split("(")[0].trim();
     const nearestMatch = findNearestShelter(target);
     const shelterGuidance = nearestMatch
-      ? `Nearest verified shelter: ${nearestMatch.shelter.name} (${nearestMatch.shelter.area}${ nearestMatch.distanceKm !== null ? ` · ${nearestMatch.distanceKm.toFixed(1)} km away` : "" }).` : "Move to higher ground or await SAHAYAK rescue dispatch.";  setAlertTitle( `Urgent ${target.category} Advisory — ${aiBriefing.hotspotArea}` ); setAlertSeverity(target.priority === "Critical" ? "High" : "Medium"); setAlertArea(areaName); setAlertMessage( `Active ${target.category.toLowerCase()} emergency reported near ${aiBriefing.hotspotArea}.${shelterGuidance} Follow official responder instructions.`
+      ? `Nearest verified shelter: ${nearestMatch.shelter.name} (${nearestMatch.shelter.area}${
+          nearestMatch.distanceKm !== null
+            ? ` · ${nearestMatch.distanceKm.toFixed(1)} km away`
+            : ""
+        }).`
+      : "Move to higher ground or await SAHAYAK rescue dispatch.";
+
+    setAlertTitle(
+      `Urgent ${target.category} Advisory — ${aiBriefing.hotspotArea}`
+    );
+    setAlertSeverity(target.priority === "Critical" ? "High" : "Medium");
+    setAlertArea(areaName);
+    setAlertMessage(
+      `Active ${target.category.toLowerCase()} emergency reported near ${aiBriefing.hotspotArea}. ${shelterGuidance} Follow official responder instructions.`
     );
   };
 
@@ -427,7 +441,9 @@ function Coordinator({
 
       const openNewCamp = window.confirm(
         `AI Nearby Shelter Match Found!\n\n` +
-          `Existing Shelter: ${nearestMatch.shelter.name}\n` + `Location: ${nearestMatch.shelter.area} (${distText})\n` + `Capacity: ${nearestMatch.shelter.capacity}\n\n` +
+          `Existing Shelter: ${nearestMatch.shelter.name}\n` +
+          `Location: ${nearestMatch.shelter.area} (${distText})\n` +
+          `Capacity: ${nearestMatch.shelter.capacity}\n\n` +
           `An open shelter already covers this SOS hotspot. Click OK only if you still want to draft an additional overflow relief camp.`
       );
 
@@ -465,7 +481,7 @@ function Coordinator({
     setShelterName(`${hotspotShort} Emergency Relief Camp`);
     setShelterArea(fullArea);
     setShelterCapacity(
-      `${recommendedCap} / ${recommendedCap} spaces available (AI sized for${totalPeople} affected people)`
+      `${recommendedCap} / ${recommendedCap} spaces available (AI sized for ${totalPeople} affected people)`
     );
     setShelterFacilities(Array.from(facilitySet).join(", "));
   };
@@ -666,8 +682,21 @@ function Coordinator({
                 <strong>Pickup / SOS Location:</strong> {mission.location}
               </p>
               <p>
-                <strong>Details:</strong> {mission.description}
+                <strong>Details:</strong>{" "}
+                {mission.description || "Voice note attached"}
               </p>
+              {mission.voiceMessage && (
+                <div style={{ marginTop: "8px" }}>
+                  <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                    Voice Message:
+                  </span>
+                  <audio
+                    controls
+                    src={mission.voiceMessage}
+                    style={{ width: "100%", height: "36px", marginTop: "4px" }}
+                  />
+                </div>
+              )}
               <p>
                 <strong>Live Trip Stage:</strong>{" "}
                 <strong style={{ color: "#1d4ed8" }}>
@@ -840,8 +869,21 @@ function Coordinator({
                   <strong>People:</strong> {ping.people}
                 </p>
                 <p>
-                  <strong>Emergency Details:</strong> {ping.description}
+                  <strong>Emergency Details:</strong>{" "}
+                  {ping.description || "Voice note attached"}
                 </p>
+                {ping.voiceMessage && (
+                  <div style={{ marginTop: "8px" }}>
+                    <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                      Voice Message:
+                    </span>
+                    <audio
+                      controls
+                      src={ping.voiceMessage}
+                      style={{ width: "100%", height: "36px", marginTop: "4px" }}
+                    />
+                  </div>
+                )}
 
                 <div
                   style={{
@@ -1071,7 +1113,7 @@ function Coordinator({
                   {aiBriefing.hotspotRequest.category} ·{" "}
                   {aiBriefing.hotspotArea})
                 </span>
-    <button
+                <button
                   type="button"
                   className="sos-button"
                   disabled={onlineVolunteers.length === 0}
@@ -1312,7 +1354,7 @@ function Coordinator({
           const nearestShelter = !isResolved
             ? findNearestShelter(request)
             : null;
-         const availableRanked = rankedVolunteers.filter(
+          const availableRanked = rankedVolunteers.filter(
             (v) => v.availability === "Available"
           );
           const allOptions = availableRanked.map((v) => ({
@@ -1355,8 +1397,21 @@ function Coordinator({
                 <strong>People:</strong> {request.people}
               </p>
               <p>
-                <strong>Description:</strong> {request.description}
+                <strong>Description:</strong>{" "}
+                {request.description || "Voice note attached"}
               </p>
+              {request.voiceMessage && (
+                <div style={{ marginTop: "8px", marginBottom: "8px" }}>
+                  <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                    Voice Message:
+                  </span>
+                  <audio
+                    controls
+                    src={request.voiceMessage}
+                    style={{ width: "100%", height: "36px", marginTop: "4px" }}
+                  />
+                </div>
+              )}
               <p>
                 <strong>AI Nearest Responder:</strong>{" "}
                 {availableRanked[0] ? (
@@ -1458,7 +1513,7 @@ function Coordinator({
                   alignItems: "center",
                 }}
               >
- {currentUser.role === "Coordinator" ? (
+                {currentUser.role === "Coordinator" ? (
                   <>
                     <select
                       value={currentChoice}
@@ -1540,4 +1595,3 @@ function Coordinator({
 }
 
 export default Coordinator;
-

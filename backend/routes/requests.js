@@ -38,18 +38,38 @@ async function getAIPriority(category, description, people) {
 // Submit SOS request (broadcasts immediately to nearby online volunteers)
 router.post("/", async (req, res) => {
   try {
-    const { name, phone, category, location, people, description } = req.body;
+    const {
+      name,
+      phone,
+      category,
+      location,
+      people,
+      description,
+      voiceMessage,
+    } = req.body;
 
-    if (!name || !phone || !category || !location || !people || !description) {
+    if (
+      !name ||
+      !phone ||
+      !category ||
+      !location ||
+      !people ||
+      (!description && !voiceMessage)
+    ) {
       return res.status(400).json({
-        message: "Please fill all fields",
+        message:
+          "Please fill all required fields and provide a description or voice message.",
       });
     }
 
     const requestId = "SH-" + Math.floor(100000 + Math.random() * 900000);
 
     // Get dynamic priority score & recommended team from Python FastAPI ML service
-    const aiResult = await getAIPriority(category, description, people);
+    const aiResult = await getAIPriority(
+      category,
+      description || "Voice message emergency",
+      people
+    );
 
     const newRequest = new HelpRequest({
       requestId,
@@ -58,7 +78,8 @@ router.post("/", async (req, res) => {
       category,
       location,
       people,
-      description,
+      description: description || "",
+      voiceMessage: voiceMessage || "",
       priority: aiResult.priority,
       priorityScore: aiResult.priorityScore,
       recommendedTeam: aiResult.recommendedTeam,
